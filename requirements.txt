@@ -1,4 +1,6 @@
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
+# Aplicación Streamlit (camino principal).
+streamlit==1.62.0
 openpyxl==3.1.5
-python-multipart==0.0.20
+# pandas y altair vienen con streamlit; se fijan aquí porque el código los usa.
+pandas>=2.2
+altair>=5.5

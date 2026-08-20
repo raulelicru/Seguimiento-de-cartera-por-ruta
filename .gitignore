@@ -11,3 +11,6 @@ datos/
 .DS_Store
 *.xlsx
 !backend/tests/fixtures/*.xlsx
+
+# Secretos de Streamlit
+.streamlit/secrets.toml

@@ -7,6 +7,10 @@ Implementa la especificación técnica v2 del equipo de cobranza: reglas de esta
 especial de Mora 3, validaciones de cuadre, exportación a Excel, tablero compartido y bitácora de
 auditoría.
 
+El tablero es una aplicación **Streamlit** (`streamlit_app.py`). Toda la lógica de negocio vive en
+`backend/app` y no depende de Streamlit, así que la misma base alimenta la API HTTP opcional
+(`backend/app/main.py`, ver §8) sin duplicar reglas.
+
 ---
 
 ## 1. Puesta en marcha
@@ -18,12 +22,30 @@ cp .env.example .env
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # pegar en APP_SECRET_KEY
 # definir también APP_ADMIN_PASSWORD (contraseña del primer administrador)
 
-./run.sh            # crea el entorno virtual, instala dependencias y levanta el servidor
+./run.sh            # crea el entorno virtual, instala dependencias y levanta Streamlit
 ```
 
-La app queda en `http://127.0.0.1:8000`. Al primer arranque se crea el usuario administrador
-indicado en `.env`; si no se define `APP_ADMIN_PASSWORD`, se genera una contraseña temporal que se
-imprime en el log del servicio.
+Equivale a `streamlit run streamlit_app.py`. La app queda en `http://127.0.0.1:8501`. Al primer
+arranque se crea el usuario administrador indicado en `.env`; si no se define
+`APP_ADMIN_PASSWORD`, se genera una contraseña temporal que se muestra en la pantalla de acceso.
+
+La configuración también puede ir en `.streamlit/secrets.toml` (ver
+`.streamlit/secrets.toml.example`), útil para desplegar sin tocar variables de entorno.
+
+### Despliegue en Streamlit Community Cloud
+
+*Main file path:* `streamlit_app.py`. En **Advanced settings → Secrets** hay que definir al menos
+`APP_SECRET_KEY` y `APP_ADMIN_PASSWORD`. Dos advertencias importantes antes de usarlo con datos
+reales:
+
+* **El disco es efímero.** La base SQLite se borra cada vez que el contenedor se reinicia o se
+  vuelve a desplegar: se pierden campañas, rutas subidas, usuarios y bitácora. Sirve para
+  demostrar y validar la lógica; para operar hay que apuntar `APP_DB_PATH` a un volumen
+  persistente (servidor interno) o migrar `backend/app/db.py` a una base gestionada.
+* **Es infraestructura externa.** La especificación pide que la app corra dentro de la red interna
+  (§12). Community Cloud es adecuado para pruebas con datos ficticios —
+  `tools/generar_datos_demo.py` genera un juego completo—, no para `NoDama`, `SaldoDama` y `Pago`
+  reales.
 
 ### Datos de prueba
 
@@ -148,6 +170,10 @@ Reporte_General_2026-13_vs_2026-14_PARCIAL.xlsx   ← campaña en curso
 ## 5. Arquitectura
 
 ```
+streamlit_app.py  Tablero Streamlit: acceso, navegación y render de los reportes
+streamlit_ui/
+  tablas.py       Reporte -> DataFrames (funciones puras, con pruebas)
+  graficas.py     Gráficas Altair (retiradas por temporalidad, rutas por recuperación)
 backend/app/
   excel_in.py     Lectura y validación de los Excel de entrada (alias, tipos, rechazos)
   domain.py       Reglas puras: normalización, deduplicación, resolución de estatus
@@ -157,7 +183,8 @@ backend/app/
   db.py/schema.sql  SQLite compartido (una sola fuente de verdad) + auditoría
   auth.py/security.py  Sesiones firmadas, hash PBKDF2, roles
   main.py         API HTTP (FastAPI) y servidor del tablero
-frontend/         Tablero web sin build (HTML + CSS + JS)
+  main.py         API HTTP opcional (FastAPI)
+frontend/         Tablero HTML/JS que consume esa API (alternativa a Streamlit)
 backend/tests/    Pruebas automatizadas
 tools/            Generador de datos de ejemplo
 ```
@@ -168,7 +195,10 @@ tools/            Generador de datos de ejemplo
 * SQLite en modo WAL cubre de sobra la concurrencia de un equipo de operaciones. Si más adelante se
   quiere PostgreSQL, el único módulo a tocar es `db.py`: el resto no conoce el motor.
 
-### API
+### API HTTP (opcional)
+
+Solo hace falta para integrar otros sistemas; el tablero Streamlit no la usa. Se instala aparte
+(`pip install -r requirements-api.txt`) y se levanta con `./run_api.sh`.
 
 | Método | Ruta | Rol |
 | --- | --- | --- |
@@ -193,7 +223,8 @@ Documentación interactiva en `/docs` mientras se desarrolla.
 `NoDama`, `SaldoDama` y `Pago` son datos sensibles. Lo que la aplicación ya resuelve:
 
 * **Control de acceso** por usuario y rol: `ADMIN` (configura y cierra campañas), `OPERADOR` (sube
-  rutas y consulta), `CONSULTA` (solo lectura). Sin sesión válida no se expone ningún dato.
+  rutas y consulta), `CONSULTA` (solo lectura). Sin sesión válida no se expone ningún dato: el
+  tablero se detiene en la pantalla de acceso antes de consultar la base.
 * Contraseñas con PBKDF2-SHA256 (240 000 iteraciones) y sesión en cookie `HttpOnly`, `SameSite=Lax`
   y `Secure` (desactivable solo con `APP_COOKIE_SEGURA=0` para desarrollo local).
 * **Bitácora de auditoría**: quién subió qué archivo, de qué ruta y cuándo — incluidos los intentos
@@ -221,12 +252,16 @@ After=network.target
 User=cartera
 WorkingDirectory=/opt/cartera
 EnvironmentFile=/opt/cartera/.env
-ExecStart=/opt/cartera/.venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+ExecStart=/opt/cartera/.venv/bin/streamlit run streamlit_app.py \
+          --server.address 127.0.0.1 --server.port 8501
 Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+El proxy debe reenviar también los WebSockets (`/_stcore/stream`), que es como Streamlit mantiene
+viva la sesión del navegador.
 
 ---
 
@@ -241,7 +276,8 @@ Cubren: alias y variaciones de los archivos, rechazos por columna faltante y por
 rutas, reglas de deduplicación y de evidencia de pago, aritmética y validaciones de los reportes
 (diferencia = 0), bloqueo del Reporte General mientras faltan rutas, desbloqueo al cerrar todas,
 empates en rankings, reemplazo de una ruta ya subida, exportación a Excel, cierre de campaña,
-control de acceso por rol y bitácora de auditoría.
+control de acceso por rol, bitácora de auditoría, y la capa de presentación de Streamlit (tablas
+que se bloquean mientras la campaña sigue en curso y gráficas que respetan el orden del catálogo).
 
 Los reportes en Excel validados a mano para las rutas 1, 3, 5, 7 y 9 sirven como caso de prueba de
 aceptación: subir esos archivos y comparar totales, validaciones y desglose por zona contra lo que

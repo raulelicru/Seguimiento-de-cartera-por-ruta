@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Arranque local de la aplicacion. En produccion usar un servicio (systemd,
-# contenedor) detras de un proxy con TLS. Ver README.
+# Arranque local del tablero Streamlit. En producción, ver el README:
+# servicio systemd + proxy con TLS + volumen cifrado para la base.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -12,4 +12,6 @@ fi
 
 [ -f .env ] && set -a && . ./.env && set +a
 
-exec ./.venv/bin/uvicorn backend.app.main:app --host "${APP_HOST:-127.0.0.1}" --port "${APP_PORT:-8000}"
+exec ./.venv/bin/streamlit run streamlit_app.py \
+  --server.address "${APP_HOST:-127.0.0.1}" \
+  --server.port "${APP_PORT:-8501}"
