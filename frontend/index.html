@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguimiento de cartera por ruta</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>📊</text></svg>">
+</head>
+<body>
+
+<!-- Pantalla de acceso -->
+<section id="pantalla-login" class="login oculto">
+  <form id="form-login" class="tarjeta-login">
+    <h1>Seguimiento de cartera por ruta</h1>
+    <p class="apagado">Acceso restringido al personal de cobranza y operaciones.</p>
+    <label>Usuario <input name="usuario" autocomplete="username" required autofocus></label>
+    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primario">Entrar</button>
+    <p id="error-login" class="error oculto"></p>
+  </form>
+</section>
+
+<!-- Aplicación -->
+<div id="app" class="oculto">
+  <header class="encabezado">
+    <div class="marca">
+      <span class="logo">📊</span>
+      <div>
+        <strong>Seguimiento de cartera por ruta</strong>
+        <div id="linea-campanias" class="apagado pequeno">—</div>
+      </div>
+    </div>
+    <div class="acciones-encabezado">
+      <span id="etiqueta-estado" class="etiqueta">—</span>
+      <span id="usuario-actual" class="apagado pequeno"></span>
+      <button id="btn-salir" class="secundario pequeno">Salir</button>
+    </div>
+  </header>
+
+  <div id="barra-progreso" class="progreso"></div>
+
+  <nav class="pestanas">
+    <button class="pestana activa" data-vista="general">Reporte General</button>
+    <button class="pestana" data-vista="ruta">Reporte por Ruta</button>
+    <button class="pestana" data-vista="subir">Subir ruta del día</button>
+    <button class="pestana" data-vista="configuracion">Configuración</button>
+    <button class="pestana solo-admin" data-vista="auditoria">Auditoría</button>
+  </nav>
+
+  <main>
+    <!-- Reporte general -->
+    <section id="vista-general" class="vista">
+      <div class="barra-vista">
+        <h2>Reporte General de campaña</h2>
+        <button id="btn-excel-general" class="primario">⬇ Exportar a Excel</button>
+      </div>
+      <div id="contenido-general" class="reporte"></div>
+    </section>
+
+    <!-- Reporte por ruta -->
+    <section id="vista-ruta" class="vista oculto">
+      <div class="barra-vista">
+        <h2>Reporte por Ruta</h2>
+        <div class="controles">
+          <label>Ruta <select id="selector-ruta"></select></label>
+          <button id="btn-excel-ruta" class="primario">⬇ Exportar a Excel</button>
+        </div>
+      </div>
+      <div id="contenido-ruta" class="reporte"></div>
+    </section>
+
+    <!-- Subir ruta -->
+    <section id="vista-subir" class="vista oculto">
+      <h2>Subir la ruta que cierra hoy</h2>
+      <p class="apagado">
+        Un archivo por ruta. Si la ruta ya se había subido, el archivo nuevo reemplaza al anterior
+        y el reporte se recalcula.
+      </p>
+      <form id="form-ruta" class="tarjeta">
+        <input type="file" name="archivo" accept=".xlsx,.xlsm" required>
+        <button type="submit" class="primario">Subir y generar reporte</button>
+      </form>
+      <div id="resultado-subida"></div>
+    </section>
+
+    <!-- Configuración -->
+    <section id="vista-configuracion" class="vista oculto">
+      <h2>Configuración</h2>
+
+      <div class="tarjeta">
+        <h3>1. Campaña de origen</h3>
+        <p class="apagado">
+          Archivo completo de la campaña ya cerrada. Se sube una sola vez por ciclo; de ahí se toma
+          el número total de rutas que deben cerrar.
+        </p>
+        <form id="form-origen">
+          <label>Nombre de la campaña <input name="nombre" placeholder="2026,13" required></label>
+          <input type="file" name="archivo" accept=".xlsx,.xlsm" required>
+          <label class="linea"><input type="checkbox" name="reemplazar"> Reemplazar la campaña en curso (borra las rutas ya subidas)</label>
+          <button type="submit" class="primario">Cargar campaña de origen</button>
+        </form>
+        <div id="resultado-origen"></div>
+      </div>
+
+      <div class="tarjeta">
+        <h3>2. Campaña actual</h3>
+        <form id="form-actual" class="linea">
+          <label>Nombre <input name="nombre" placeholder="2026,14" required></label>
+          <button type="submit" class="primario">Guardar</button>
+        </form>
+      </div>
+
+      <div class="tarjeta">
+        <h3>3. Cerrar campaña</h3>
+        <p class="apagado">
+          Disponible cuando todas las rutas hayan cerrado. Fusiona las rutas subidas, las convierte
+          en la nueva campaña de origen y deja lista la app para el siguiente ciclo.
+        </p>
+        <button id="btn-cerrar-campania" class="peligro" disabled>Cerrar campaña y usarla como nueva origen</button>
+        <div id="resultado-cierre"></div>
+      </div>
+
+      <div class="tarjeta solo-admin">
+        <h3>Usuarios</h3>
+        <form id="form-usuario" class="linea">
+          <label>Usuario <input name="usuario" required></label>
+          <label>Nombre <input name="nombre"></label>
+          <label>Contraseña <input name="password" type="password" minlength="10" required></label>
+          <label>Rol
+            <select name="rol">
+              <option value="CONSULTA">Consulta</option>
+              <option value="OPERADOR">Operador</option>
+              <option value="ADMIN">Administrador</option>
+            </select>
+          </label>
+          <button type="submit" class="secundario">Dar de alta</button>
+        </form>
+        <div id="tabla-usuarios"></div>
+      </div>
+
+      <div class="tarjeta">
+        <h3>Mi contraseña</h3>
+        <form id="form-password" class="linea">
+          <label>Actual <input name="password_actual" type="password" required></label>
+          <label>Nueva <input name="password_nueva" type="password" minlength="10" required></label>
+          <button type="submit" class="secundario">Cambiar</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Auditoría -->
+    <section id="vista-auditoria" class="vista oculto">
+      <h2>Bitácora de auditoría</h2>
+      <p class="apagado">Quién subió qué archivo, de qué ruta y cuándo.</p>
+      <div id="tabla-auditoria"></div>
+    </section>
+  </main>
+
+  <div id="avisos" class="avisos"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

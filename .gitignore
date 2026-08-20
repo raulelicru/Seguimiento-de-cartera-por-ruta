@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+datos/
+.env
+.pytest_cache/
+.DS_Store
+*.xlsx
+!backend/tests/fixtures/*.xlsx
