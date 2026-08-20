@@ -1,65 +1,26 @@
-"""Autenticacion y control de acceso por rol (seccion 12)."""
-from __future__ import annotations
+"""Adaptador de FastAPI para la autenticación (solo lo usa la API HTTP).
 
-from dataclasses import dataclass
+Las reglas de usuarios y contraseñas están en `usuarios.py`, que no depende de
+ningún framework; este módulo solo agrega la sesión por cookie y las
+dependencias de FastAPI.
+"""
+from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request, status
 
-from . import db, security
+from . import security
+from .usuarios import (  # noqa: F401  (se reexportan para la API)
+    PUEDE_ESCRIBIR,
+    ROLES,
+    SOLO_ADMIN,
+    Usuario,
+    autenticar,
+    buscar_usuario,
+    crear_usuario,
+    hay_usuarios,
+)
 
 COOKIE = "sesion_cartera"
-
-ROLES = ("ADMIN", "OPERADOR", "CONSULTA")
-# Quien puede hacer que. CONSULTA solo lee reportes.
-PUEDE_ESCRIBIR = ("ADMIN", "OPERADOR")
-SOLO_ADMIN = ("ADMIN",)
-
-
-@dataclass(frozen=True)
-class Usuario:
-    id: int
-    usuario: str
-    nombre: str
-    rol: str
-
-
-def buscar_usuario(usuario: str) -> dict | None:
-    with db.conexion() as con:
-        fila = con.execute(
-            "SELECT * FROM usuario WHERE usuario = ? AND activo = 1", (usuario.strip().lower(),)
-        ).fetchone()
-    return dict(fila) if fila else None
-
-
-def autenticar(usuario: str, password: str) -> Usuario | None:
-    fila = buscar_usuario(usuario)
-    if not fila or not security.verificar_password(password, fila["hash_pwd"]):
-        return None
-    with db.conexion() as con:
-        con.execute("UPDATE usuario SET ultimo_acceso = ? WHERE id = ?", (db.ahora(), fila["id"]))
-    return Usuario(id=fila["id"], usuario=fila["usuario"], nombre=fila["nombre"], rol=fila["rol"])
-
-
-def crear_usuario(usuario: str, password: str, rol: str, nombre: str = "") -> Usuario:
-    usuario = usuario.strip().lower()
-    if not usuario:
-        raise ValueError("El nombre de usuario no puede estar vacio.")
-    if rol not in ROLES:
-        raise ValueError(f"Rol invalido: {rol}. Debe ser uno de {', '.join(ROLES)}.")
-    if len(password) < 10:
-        raise ValueError("La contrasena debe tener al menos 10 caracteres.")
-    with db.conexion() as con:
-        cur = con.execute(
-            "INSERT INTO usuario (usuario, nombre, hash_pwd, rol, activo, creado_en) VALUES (?,?,?,?,1,?)",
-            (usuario, nombre, security.hash_password(password), rol, db.ahora()),
-        )
-        db.auditar(con, usuario="sistema", accion="usuario_creado", detalle=f"{usuario} ({rol})")
-    return Usuario(id=int(cur.lastrowid), usuario=usuario, nombre=nombre, rol=rol)
-
-
-def hay_usuarios() -> bool:
-    with db.conexion() as con:
-        return con.execute("SELECT 1 FROM usuario LIMIT 1").fetchone() is not None
 
 
 def usuario_actual(request: Request) -> Usuario:

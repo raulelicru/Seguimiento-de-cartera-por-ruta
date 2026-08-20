@@ -181,7 +181,9 @@ backend/app/
   export_xlsx.py  Exportación a Excel
   services.py     Casos de uso: cargar campañas, subir rutas, cerrar ciclo, calcular reportes
   db.py/schema.sql  SQLite compartido (una sola fuente de verdad) + auditoría
-  auth.py/security.py  Sesiones firmadas, hash PBKDF2, roles
+  usuarios.py     Alta, autenticación y roles (sin dependencias de framework)
+  security.py     Hash PBKDF2 de contraseñas y firma de la sesión
+  auth.py         Adaptador de FastAPI (cookie de sesión); solo lo usa la API
   main.py         API HTTP (FastAPI) y servidor del tablero
   main.py         API HTTP opcional (FastAPI)
 frontend/         Tablero HTML/JS que consume esa API (alternativa a Streamlit)
@@ -271,6 +273,9 @@ viva la sesión del navegador.
 pip install -r requirements-dev.txt
 python3 -m pytest backend/tests -q
 ```
+
+Incluyen una prueba que importa la cadena del tablero con FastAPI bloqueado: si algún módulo
+vuelve a arrastrarlo, falla aquí en vez de en el despliegue.
 
 Cubren: alias y variaciones de los archivos, rechazos por columna faltante y por archivo con varias
 rutas, reglas de deduplicación y de evidencia de pago, aritmética y validaciones de los reportes

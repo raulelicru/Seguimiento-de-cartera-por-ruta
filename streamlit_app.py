@@ -20,7 +20,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-from backend.app import auth, db, export_xlsx, services  # noqa: E402
+from backend.app import db, export_xlsx, services, usuarios  # noqa: E402
 from backend.app.config import cargar_config  # noqa: E402
 from backend.app.excel_in import ArchivoInvalido  # noqa: E402
 from streamlit_ui import graficas, tablas  # noqa: E402
@@ -48,11 +48,11 @@ def inicializar():
     db.configurar(config.db_path)
     db.inicializar()
     avisos = []
-    if not auth.hay_usuarios():
+    if not usuarios.hay_usuarios():
         import secrets as _secrets
 
         password = config.admin_password or _secrets.token_urlsafe(12)
-        auth.crear_usuario(config.admin_usuario, password, "ADMIN", "Administrador inicial")
+        usuarios.crear_usuario(config.admin_usuario, password, "ADMIN", "Administrador inicial")
         if not config.admin_password:
             avisos.append(
                 f"Se creó el usuario '{config.admin_usuario}' con la contraseña temporal "
@@ -110,7 +110,7 @@ def pantalla_login() -> None:
             usuario = st.text_input("Usuario")
             password = st.text_input("Contraseña", type="password")
             if st.form_submit_button("Entrar", type="primary", width="stretch"):
-                cuenta = auth.autenticar(usuario, password)
+                cuenta = usuarios.autenticar(usuario, password)
                 with db.conexion() as con:
                     db.auditar(con, (usuario or "").strip().lower(), "login" if cuenta else "login_fallido")
                 if cuenta:
@@ -552,16 +552,12 @@ def vista_configuracion() -> None:
                 rol = columnas[3].selectbox("Rol", ["CONSULTA", "OPERADOR", "ADMIN"])
                 if st.form_submit_button("Dar de alta"):
                     try:
-                        auth.crear_usuario(nuevo, clave, rol, nombre_completo)
+                        usuarios.crear_usuario(nuevo, clave, rol, nombre_completo)
                     except Exception as exc:  # usuario duplicado o validación
                         st.error(f"No se pudo crear el usuario: {exc}")
                     else:
                         st.success(f"Usuario «{nuevo}» dado de alta.")
-            with db.conexion() as con:
-                usuarios = [dict(f) for f in con.execute(
-                    "SELECT usuario, nombre, rol, activo, ultimo_acceso FROM usuario ORDER BY usuario"
-                )]
-            st.dataframe(usuarios, width="stretch", hide_index=True)
+            st.dataframe(usuarios.listar_usuarios(), width="stretch", hide_index=True)
 
         with st.container(border=True):
             st.markdown("##### Retención de campañas archivadas")
@@ -578,20 +574,15 @@ def vista_configuracion() -> None:
             actual = columnas[0].text_input("Contraseña actual", type="password")
             nueva = columnas[1].text_input("Contraseña nueva", type="password")
             if st.form_submit_button("Cambiar"):
-                if not auth.autenticar(USUARIO["usuario"], actual):
+                if not usuarios.autenticar(USUARIO["usuario"], actual):
                     st.error("La contraseña actual no es correcta.")
-                elif len(nueva) < 10:
-                    st.error("La contraseña nueva debe tener al menos 10 caracteres.")
                 else:
-                    from backend.app import security
-
-                    with db.conexion() as con:
-                        con.execute(
-                            "UPDATE usuario SET hash_pwd = ? WHERE usuario = ?",
-                            (security.hash_password(nueva), USUARIO["usuario"]),
-                        )
-                        db.auditar(con, USUARIO["usuario"], "password_cambiada")
-                    st.success("Contraseña actualizada.")
+                    try:
+                        usuarios.cambiar_password(USUARIO["usuario"], nueva)
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        st.success("Contraseña actualizada.")
 
 
 def vista_auditoria() -> None:
